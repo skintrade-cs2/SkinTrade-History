@@ -4,7 +4,7 @@ name: Build CS2 Skin History
 on:
   workflow_dispatch:
   schedule:
-    - cron: "0 */6 * * *"
+    - cron: "23 3 * * *"
 
 permissions:
   contents: write
@@ -14,57 +14,72 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Build history
+      - name: Build daily history
         run: |
           python - <<'PY'
           import json
           import os
           import urllib.request
-          from datetime import datetime, timedelta, timezone
+          from datetime import datetime, timezone
 
-          os.makedirs("data", exist_ok=True)
-
-          url = "https://api.openskin.dev/v1/history/batch"
-
-          payload = {
-              "items": [
-                  "AK-47 | Redline (Field-Tested)",
-                  "AWP | Asiimov (Field-Tested)"
-              ],
-              "marketplace": "steam",
-              "interval": "daily",
-              "from": (datetime.now(timezone.utc) - timedelta(days=365)).strftime("%Y-%m-%d"),
-              "to": datetime.now(timezone.utc).strftime("%Y-%m-%d")
-          }
+          url = "https://raw.githubusercontent.com/skintrade-cs2/SkinTrade/main/data/prices.json"
 
           request = urllib.request.Request(
               url,
-              data=json.dumps(payload).encode(),
-              headers={"Content-Type": "application/json"},
-              method="POST"
+              headers={"User-Agent": "SkinTrade-History"}
           )
 
           with urllib.request.urlopen(request, timeout=60) as response:
-              result = json.loads(response.read().decode())
+              prices = json.loads(response.read())
 
-          with open("data/history.json", "w", encoding="utf-8") as file:
-              json.dump(result, file, ensure_ascii=False)
+          if not isinstance(prices, dict) or not prices:
+              raise Exception("Prices file is empty or invalid")
 
-          print("History saved successfully")
+          os.makedirs("data", exist_ok=True)
+
+          path = "data/history.json"
+
+          try:
+              with open(path, encoding="utf-8") as f:
+                  history = json.load(f)
+          except (FileNotFoundError, json.JSONDecodeError):
+              history = {}
+
+          today = datetime.now(timezone.utc).date().isoformat()
+
+          for name, info in prices.items():
+              if not isinstance(info, dict):
+                  continue
+
+              steam = info.get("steam", {})
+              price = steam.get("ask") if isinstance(steam, dict) else None
+
+              if price is None:
+                  continue
+
+              try:
+                  price = float(price)
+              except (ValueError, TypeError):
+                  continue
+
+              history.setdefault(name, {})
+              history[name][today] = price
+
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(history, f, ensure_ascii=False, separators=(",", ":"))
+
+          print("Skins processed:", len(prices))
+          print("History entries:", len(history))
+          print("Date:", today)
           PY
 
-      - name: Commit history
+      - name: Save history
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/history.json
-          git commit -m "Update skin history" || echo "No changes"
+          git commit -m "Update daily CS2 history" || exit 0
           git push
