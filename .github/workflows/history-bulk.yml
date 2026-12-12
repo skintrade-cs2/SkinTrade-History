@@ -91,7 +91,7 @@ jobs:
               url = (
                   "https://tastyrock.com/api/public/items/730/"
                   + encoded
-                  + "/history?days=0"
+                  + "/history?days=365"
               )
 
               result = None
