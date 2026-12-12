@@ -10,20 +10,24 @@ permissions:
   contents: write
 
 concurrency:
-  group: cs2-history-import
+  group: skintrade-history-import
   cancel-in-progress: false
 
 jobs:
   import:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Import next batch
         run: |
+          git pull --rebase origin main
+
           python - <<'PY'
           import json
           import os
@@ -58,21 +62,26 @@ jobs:
               with urllib.request.urlopen(request, timeout=40) as response:
                   return json.loads(response.read())
 
-          catalog_url = "https://tastyrock.com/api/public/sitemap/catalog?" + urllib.parse.urlencode({
+          query = urllib.parse.urlencode({
               "appid": 730,
               "limit": batch_size,
               "offset": offset
           })
 
-          catalog = get_json(catalog_url)
+          catalog = get_json(
+              "https://tastyrock.com/api/public/sitemap/catalog?" + query
+          )
+
           total = int(catalog.get("total", 0))
           items = catalog.get("items", [])
 
           print("Всего предметов:", total)
-          print("Текущая позиция:", offset)
+          print("Начальная позиция:", offset)
+          print("Предметов в партии:", len(items))
 
           if offset >= total or not items:
               print("ЗАГРУЗКА ЗАВЕРШЕНА")
+              progress = {"offset": total, "total": total}
           else:
               imported = 0
               empty = 0
@@ -122,29 +131,35 @@ jobs:
                           empty += 1
 
                   if index % 20 == 0:
-                      print("Обработано в партии:", index)
+                      print("Обработано:", index, "из", len(items))
 
                   time.sleep(1.1)
-
-              with open(history_path, "w", encoding="utf-8") as f:
-                  json.dump(history, f, ensure_ascii=False, separators=(",", ":"))
 
               if errors == 0:
                   next_offset = offset + len(items)
               else:
                   next_offset = offset
 
-              with open(progress_path, "w", encoding="utf-8") as f:
-                  json.dump({"offset": next_offset, "total": total}, f)
+              progress = {
+                  "offset": next_offset,
+                  "total": total
+              }
 
               print("Историй получено:", imported)
               print("Без истории:", empty)
               print("Ошибок:", errors)
               print("Следующая позиция:", next_offset)
-              print("Всего записей:", len(history))
+
+          with open(history_path, "w", encoding="utf-8") as f:
+              json.dump(history, f, ensure_ascii=False, separators=(",", ":"))
+
+          with open(progress_path, "w", encoding="utf-8") as f:
+              json.dump(progress, f, ensure_ascii=False)
+
+          print("Всего предметов в истории:", len(history))
           PY
 
-           - name: Save progress
+      - name: Save progress
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
