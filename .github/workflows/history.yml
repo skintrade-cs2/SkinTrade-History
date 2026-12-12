@@ -1,0 +1,70 @@
+
+name: Build CS2 Skin History
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 */6 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Build history
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+          from datetime import datetime, timedelta, timezone
+
+          os.makedirs("data", exist_ok=True)
+
+          url = "https://api.openskin.dev/v1/history/batch"
+
+          payload = {
+              "items": [
+                  "AK-47 | Redline (Field-Tested)",
+                  "AWP | Asiimov (Field-Tested)"
+              ],
+              "marketplace": "steam",
+              "interval": "daily",
+              "from": (datetime.now(timezone.utc) - timedelta(days=365)).strftime("%Y-%m-%d"),
+              "to": datetime.now(timezone.utc).strftime("%Y-%m-%d")
+          }
+
+          request = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode(),
+              headers={"Content-Type": "application/json"},
+              method="POST"
+          )
+
+          with urllib.request.urlopen(request, timeout=60) as response:
+              result = json.loads(response.read().decode())
+
+          with open("data/history.json", "w", encoding="utf-8") as file:
+              json.dump(result, file, ensure_ascii=False)
+
+          print("History saved successfully")
+          PY
+
+      - name: Commit history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history.json
+          git commit -m "Update skin history" || echo "No changes"
+          git push
