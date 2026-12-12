@@ -144,10 +144,11 @@ jobs:
               print("Всего записей:", len(history))
           PY
 
-      - name: Save progress
+           - name: Save progress
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/history.json data/progress.json
           git commit -m "Automatic CS2 history import" || exit 0
-          git push
+          git pull --rebase origin main
+          git push origin main
