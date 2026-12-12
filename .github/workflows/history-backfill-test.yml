@@ -1,0 +1,88 @@
+
+name: Test Steam History Import
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download 365 days of Steam history
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import urllib.request
+          import urllib.parse
+
+          name = "AK-47 | Redline (Field-Tested)"
+          encoded = urllib.parse.quote(name, safe="")
+
+          url = (
+              "https://tastyrock.com/api/public/items/730/"
+              + encoded
+              + "/history?days=365"
+          )
+
+          request = urllib.request.Request(
+              url,
+              headers={"User-Agent": "SkinTrade-History"}
+          )
+
+          with urllib.request.urlopen(request, timeout=60) as response:
+              result = json.loads(response.read())
+
+          points = result.get("steam", [])
+
+          if not points:
+              raise Exception("API returned no Steam history points")
+
+          os.makedirs("data", exist_ok=True)
+
+          path = "data/history.json"
+
+          try:
+              with open(path, encoding="utf-8") as f:
+                  history = json.load(f)
+          except (FileNotFoundError, json.JSONDecodeError):
+              history = {}
+
+          history.setdefault(name, {})
+
+          for point in points:
+              day = point.get("day")
+              cents = point.get("price_cents")
+
+              if day and cents is not None:
+                  history[name][day] = float(cents) / 100
+
+          with open(path, "w", encoding="utf-8") as f:
+              json.dump(
+                  history,
+                  f,
+                  ensure_ascii=False,
+                  separators=(",", ":")
+              )
+
+          print("Skin:", name)
+          print("Downloaded points:", len(points))
+          print("Saved points:", len(history[name]))
+          print("First date:", min(history[name]))
+          print("Last date:", max(history[name]))
+          PY
+
+      - name: Save imported history
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history.json
+          git commit -m "Import test Steam history" || exit 0
+          git push
