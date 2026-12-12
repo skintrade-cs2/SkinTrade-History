@@ -26,20 +26,17 @@ jobs:
           from datetime import datetime, timezone
 
           url = "https://raw.githubusercontent.com/skintrade-cs2/SkinTrade/main/data/prices.json"
-
-          request = urllib.request.Request(
-              url,
-              headers={"User-Agent": "SkinTrade-History"}
-          )
+          request = urllib.request.Request(url, headers={"User-Agent": "SkinTrade-History"})
 
           with urllib.request.urlopen(request, timeout=60) as response:
-              prices = json.loads(response.read())
+              result = json.loads(response.read())
+
+          prices = result.get("data", result)
 
           if not isinstance(prices, dict) or not prices:
-              raise Exception("Prices file is empty or invalid")
+              raise Exception("Prices data is empty or invalid")
 
           os.makedirs("data", exist_ok=True)
-
           path = "data/history.json"
 
           try:
