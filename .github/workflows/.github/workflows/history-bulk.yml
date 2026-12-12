@@ -11,7 +11,7 @@ on:
       batch_size:
         description: "Количество предметов"
         required: true
-        default: "12000"
+       default: "100"
 
 permissions:
   contents: write
